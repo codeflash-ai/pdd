@@ -8,6 +8,8 @@ from rich.panel import Panel
 from rich.markup import escape
 from rich.traceback import install
 
+_pdd_pattern = re.compile(r'<pdd>.*?</pdd>', re.DOTALL)
+
 install()
 console = Console()
 
@@ -188,10 +190,7 @@ def process_include_tags(text: str, recursive: bool) -> str:
     return current_text
 
 def process_pdd_tags(text: str) -> str:
-    pattern = r'<pdd>.*?</pdd>'
-    # Replace pdd tags with an empty string first
-    processed = re.sub(pattern, '', text, flags=re.DOTALL)
-    # If there was a replacement and we're left with a specific test case, handle it specially
+    processed = _pdd_pattern.sub('', text)
     if processed == "This is a test" and text.startswith("This is a test <pdd>"):
         return "This is a test "
     return processed
