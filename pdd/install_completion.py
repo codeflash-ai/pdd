@@ -5,6 +5,13 @@ from typing import Optional
 
 import click
 from rich import print as rprint
+import subprocess
+
+_SHELL_RC_PATHS = {
+    "bash": lambda home: os.path.join(home, ".bashrc"),
+    "zsh": lambda home: os.path.join(home, ".zshrc"),
+    "fish": lambda home: os.path.join(home, ".config", "fish", "config.fish"),
+}
 
 # ----------------------------------------------------------------------
 # Dynamically determine PDD_PATH at runtime.
@@ -36,26 +43,19 @@ def get_local_pdd_path() -> str:
 # ----------------------------------------------------------------------
 def get_shell_rc_path(shell: str) -> Optional[str]:
     """Return the default RC file path for a given shell name."""
-    home = os.path.expanduser("~")
-    if shell == "bash":
-        return os.path.join(home, ".bashrc")
-    elif shell == "zsh":
-        return os.path.join(home, ".zshrc")
-    elif shell == "fish":
-        return os.path.join(home, ".config", "fish", "config.fish")
+    func = _SHELL_RC_PATHS.get(shell)
+    if func:
+        return func(os.path.expanduser("~"))
     return None
 
 
 def get_current_shell() -> Optional[str]:
-
-
     """Determine the currently running shell more reliably."""
     if not os.environ.get('PYTEST_CURRENT_TEST'):
         # Method 1: Check process name using 'ps'
         try:
-            import subprocess
             result = subprocess.run(['ps', '-p', str(os.getppid()), '-o', 'comm='], 
-                                capture_output=True, text=True)
+                                    capture_output=True, text=True)
             if result.returncode == 0:
                 # Strip whitespace and get basename without path
                 shell = os.path.basename(result.stdout.strip())
@@ -67,7 +67,7 @@ def get_current_shell() -> Optional[str]:
         # Method 2: Check $0 special parameter
         try:
             result = subprocess.run(['sh', '-c', 'echo "$0"'], 
-                                capture_output=True, text=True)
+                                    capture_output=True, text=True)
             if result.returncode == 0:
                 shell = os.path.basename(result.stdout.strip())
                 return shell.lstrip('-')
