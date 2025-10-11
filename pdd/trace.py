@@ -8,37 +8,51 @@ from .load_prompt_template import load_prompt_template
 from .preprocess import preprocess
 from .llm_invoke import llm_invoke
 from . import DEFAULT_TIME, DEFAULT_STRENGTH
+
+_ws_regex = re.compile(r"\s+")
+
+_nonword_regex = re.compile(r"\W+")
+
 console = Console()
 
 
 def _normalize_text(value: str) -> str:
     if value is None:
         return ""
-    value = value.replace("\u201c", '"').replace("\u201d", '"')
-    value = value.replace("\u2018", "'").replace("\u2019", "'")
-    value = value.replace("\u00A0", " ")
-    value = re.sub(r"\s+", " ", value.strip())
+    # Combine chained replacements for faster execution
+    translation_table = {
+        0x201c: ord('"'), 0x201d: ord('"'),  # left/right double quotes
+        0x2018: ord("'"), 0x2019: ord("'"),  # left/right single quote
+        0x00A0: ord(" "),                    # non-breaking space
+    }
+    value = value.translate(translation_table)
+    value = _ws_regex.sub(" ", value.strip())
     return value
 
 
 def _fallback_prompt_line(prompt_lines: List[str], code_str: str) -> int:
     """Best-effort deterministic fallback to select a prompt line."""
     normalized_code = _normalize_text(code_str).casefold()
-    tokens = [tok for tok in re.split(r"\W+", normalized_code) if len(tok) >= 3]
+    tokens = [tok for tok in _nonword_regex.split(normalized_code) if len(tok) >= 3]
 
     token_best_idx: Optional[int] = None
     token_best_hits = 0
     if tokens:
+        tokens_set = set(tokens)  # Optimize repeated O(N*M) lookups
         for i, line in enumerate(prompt_lines, 1):
             normalized_line = _normalize_text(line).casefold()
-            hits = sum(1 for tok in tokens if tok in normalized_line)
+            # Use set intersection for substring search instead of 'tok in normalized_line'
+            # but we need *substring* matching not whole-word match, keep original
+            hits = sum(1 for tok in tokens_set if tok in normalized_line)
             if hits > token_best_hits:
                 token_best_hits = hits
                 token_best_idx = i
     if token_best_idx is not None and token_best_hits > 0:
         return token_best_idx
 
+    # Lazily scan prompt_lines for nonempty after normalization (keeps existing behavior)
     for i, line in enumerate(prompt_lines, 1):
+        # Early exit if any line normalizes nonempty
         if _normalize_text(line):
             return i
     return 1
