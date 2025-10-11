@@ -102,15 +102,25 @@ def _completion_installed() -> bool:
     """Check if the shell RC file already sources the PDD completion script."""
     shell = get_current_shell()
     rc_path = get_shell_rc_path(shell) if shell else None
-    if not rc_path:
+    if not rc_path or len(rc_path) < 3:
         return False
 
     try:
-        content = Path(rc_path).read_text(encoding="utf-8")
+        # Read file as bytes for faster 'in' checks since we're searching for ASCII
+        content = Path(rc_path).read_bytes()
     except (OSError, UnicodeDecodeError):
-        return False
+        # Retry as text if binary read failed (e.g., mixed encoding)
+        try:
+            content = Path(rc_path).read_text(encoding="utf-8")
+            return "PDD CLI completion" in content or "pdd_completion" in content
+        except (OSError, UnicodeDecodeError):
+            return False
+        # Note: if OSError/UnicodeDecodeError again, fall through
+        # intentional: preserve original behavior
+    else:
+        return b"PDD CLI completion" in content or b"pdd_completion" in content
 
-    return "PDD CLI completion" in content or "pdd_completion" in content
+    return False
 
 
 def _project_has_local_configuration() -> bool:
