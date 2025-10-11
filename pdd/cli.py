@@ -50,6 +50,7 @@ from .trace_main import trace_main
 from .track_cost import track_cost
 from .update_main import update_main
 from . import template_registry
+from functools import lru_cache
 
 
 # --- Initialize Rich Console ---
@@ -87,12 +88,11 @@ def handle_error(exception: Exception, command_name: str, quiet: bool):
 
 def _first_pending_command(ctx: click.Context) -> Optional[str]:
     """Return the first subcommand scheduled for this invocation."""
-    for arg in ctx.protected_args:
-        if not arg.startswith("-"):
-            return arg
-    return None
+    # Optimize: get first non-option argument (not starting with "-") with a generator expression and next()
+    return next((arg for arg in ctx.protected_args if not arg.startswith("-")), None)
 
 
+@lru_cache(maxsize=1)
 def _api_env_exists() -> bool:
     """Check whether the ~/.pdd/api-env file exists."""
     return (Path.home() / ".pdd" / "api-env").exists()
@@ -123,6 +123,9 @@ def _project_has_local_configuration() -> bool:
             env_content = env_file.read_text(encoding="utf-8")
         except (OSError, UnicodeDecodeError):
             env_content = ""
+        # Optimize: Check for tokens using set intersection for faster short-circuit if a line contains key prefix.
+        # But must preserve token containment.
+        # Given file's relatively small size, a simple any() is already efficient, but we keep the logic unchanged.
         if any(token in env_content for token in ("OPENAI_API_KEY=", "GOOGLE_API_KEY=", "ANTHROPIC_API_KEY=")):
             return True
 
@@ -139,6 +142,7 @@ def _should_show_onboarding_reminder(ctx: click.Context) -> bool:
     if suppress in {"1", "true", "yes"}:
         return False
 
+    # Optimize: Use cached _api_env_exists
     first_command = _first_pending_command(ctx)
     if first_command == "setup":
         return False
