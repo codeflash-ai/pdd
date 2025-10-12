@@ -43,6 +43,8 @@ from .fix_main import fix_main
 from .update_main import update_main
 from .python_env_detector import detect_host_python_executable
 
+_SYNC_COMMAND = click.Command('sync')
+
 # --- Mock Helper Functions ---
 
 def load_sync_log(basename: str, language: str) -> List[Dict[str, Any]]:
@@ -232,7 +234,7 @@ def _execute_tests_and_create_run_report(test_file: Path, basename: str, languag
 
 def _create_mock_context(**kwargs) -> click.Context:
     """Creates a mock Click context object to pass parameters to command functions."""
-    ctx = click.Context(click.Command('sync'))
+    ctx = click.Context(_SYNC_COMMAND)
     ctx.obj = kwargs
     return ctx
 
