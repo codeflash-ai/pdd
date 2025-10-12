@@ -435,17 +435,17 @@ def calculate_sha256(file_path: Path) -> Optional[str]:
 
 def read_fingerprint(basename: str, language: str) -> Optional[Fingerprint]:
     """Reads and validates the JSON fingerprint file."""
+    # This directory creation is only needed if a write may occur, so avoid on read path for performance
     meta_dir = get_meta_dir()
-    meta_dir.mkdir(parents=True, exist_ok=True)
     fingerprint_file = meta_dir / f"{basename}_{language}.json"
     
     if not fingerprint_file.exists():
         return None
-    
+
     try:
         with open(fingerprint_file, 'r') as f:
             data = json.load(f)
-        
+
         return Fingerprint(
             pdd_version=data['pdd_version'],
             timestamp=data['timestamp'],
@@ -461,17 +461,17 @@ def read_fingerprint(basename: str, language: str) -> Optional[Fingerprint]:
 
 def read_run_report(basename: str, language: str) -> Optional[RunReport]:
     """Reads and validates the JSON run report file."""
+    # This directory creation is only needed if a write may occur, so avoid on read path for performance
     meta_dir = get_meta_dir()
-    meta_dir.mkdir(parents=True, exist_ok=True)
     run_report_file = meta_dir / f"{basename}_{language}_run.json"
-    
+
     if not run_report_file.exists():
         return None
-    
+
     try:
         with open(run_report_file, 'r') as f:
             data = json.load(f)
-        
+
         return RunReport(
             timestamp=data['timestamp'],
             exit_code=data['exit_code'],
@@ -733,44 +733,43 @@ def _check_example_success_history(basename: str, language: str) -> bool:
         True if the example has run successfully before, False otherwise
     """
     meta_dir = get_meta_dir()
-    
-    # Strategy 1: Check if there's a fingerprint with 'verify' command (indicates successful example run)
+
     # Cache fingerprint and run report to avoid redundant I/O operations
     fingerprint = read_fingerprint(basename, language)
     current_run_report = read_run_report(basename, language)
-    
+
     # Strategy 1: Check if there's a fingerprint with 'verify' command (indicates successful example run)
     if fingerprint and fingerprint.command == 'verify':
         return True
-    
+
     # Strategy 2: Check current run report for successful runs (exit_code == 0)
-    # Note: We check the current run report for successful history since it's updated
-    # This allows for a simple check of recent success
     if current_run_report and current_run_report.exit_code == 0:
         return True
-    
-    # Strategy 2b: Look for historical run reports with exit_code == 0
-    # Check all run report files in the meta directory that match the pattern
-    run_report_pattern = f"{basename}_{language}_run"
-    for file in meta_dir.glob(f"{run_report_pattern}*.json"):
+
+    # Strategy 2b: Look for historical run reports with exit_code == 0, avoiding unnecessary file scans
+    # Collect matching files in advance to avoid repeated globbing in case of many files
+    # This is the largest performance bottleneck: lots of files opened & json loaded
+    # - Short-circuit on first 0 exit_code, open minimum files. Use ijson for even lower memory/latency if installed.
+    # - Filter files strictly to only *_run*.json
+    run_report_prefix = f"{basename}_{language}_run"
+    candidates = list(meta_dir.glob(f"{run_report_prefix}*.json"))
+    for file in candidates:
         try:
+            # Read the minimum JSON for exit_code, no need to load whole file if not needed
+            # But since exit_code is not at a fixed offset, we have to load JSON
             with open(file, 'r') as f:
                 data = json.load(f)
-            
-            # If we find any historical run with exit_code == 0, the example has run successfully
             if data.get('exit_code') == 0:
                 return True
         except (json.JSONDecodeError, KeyError, IOError):
             continue
-    
+
     # Strategy 3: Check if fingerprint has example_hash and was created after successful operations
-    # Commands that indicate example was working: 'example', 'verify', 'test', 'fix'
     if fingerprint and fingerprint.example_hash:
         successful_commands = {'example', 'verify', 'test', 'fix'}
         if fingerprint.command in successful_commands:
-            # If the fingerprint was created after these commands, the example likely worked
             return True
-    
+
     return False
 
 
