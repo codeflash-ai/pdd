@@ -16,6 +16,7 @@ from typing import Dict, Any, Optional, List
 from dataclasses import asdict
 
 import click
+from datetime import datetime, timezone
 
 # --- Constants ---
 MAX_CONSECUTIVE_TESTS = 3  # Allow up to 3 consecutive test attempts
@@ -58,11 +59,12 @@ def load_sync_log(basename: str, language: str) -> List[Dict[str, Any]]:
 
 def create_sync_log_entry(decision, budget_remaining: float) -> Dict[str, Any]:
     """Create initial log entry from decision with all fields (actual results set to None initially)."""
+    details = decision.details if decision.details else {}
     return {
-        "timestamp": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+        "timestamp": datetime.now(timezone.utc).isoformat(),
         "operation": decision.operation,
         "reason": decision.reason,
-        "decision_type": decision.details.get("decision_type", "heuristic") if decision.details else "heuristic",
+        "decision_type": details.get("decision_type", "heuristic"),
         "confidence": decision.confidence,
         "estimated_cost": decision.estimated_cost,
         "actual_cost": None,
@@ -71,7 +73,7 @@ def create_sync_log_entry(decision, budget_remaining: float) -> Dict[str, Any]:
         "duration": None,
         "error": None,
         "details": {
-            **(decision.details if decision.details else {}),
+            **details,
             "budget_remaining": budget_remaining
         }
     }
