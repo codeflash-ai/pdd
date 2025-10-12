@@ -36,6 +36,36 @@ from pdd.load_prompt_template import load_prompt_template
 from pdd.llm_invoke import llm_invoke
 from pdd.get_language import get_language
 
+_COST_MAP = {
+    'auto-deps': 0.10,
+    'generate': 0.50,
+    'example': 0.30,
+    'crash': 0.40,
+    'verify': 0.35,
+    'test': 0.60,
+    'fix': 0.45,
+    'update': 0.25,
+    'analyze_conflict': 0.20,
+    'nothing': 0.0,
+    'all_synced': 0.0,
+    'error': 0.0,
+    'fail_and_request_manual_merge': 0.0
+}
+
+_XML_DEPENDENCY_INDICATORS = (
+    '<include>',
+    '<web>',
+    '<shell>',
+)
+
+_EXPLICIT_DEPENDENCY_INDICATORS = (
+    'auto-deps',
+    'auto_deps',
+    'dependencies needed',
+    'requires dependencies',
+    'include dependencies'
+)
+
 # Constants - Use functions for dynamic path resolution
 def get_pdd_dir():
     """Get the .pdd directory relative to current working directory."""
@@ -512,22 +542,8 @@ def get_git_diff(file_path: Path) -> str:
 
 def estimate_operation_cost(operation: str, language: str = "python") -> float:
     """Returns estimated cost in dollars for each operation based on typical LLM usage."""
-    cost_map = {
-        'auto-deps': 0.10,
-        'generate': 0.50,
-        'example': 0.30,
-        'crash': 0.40,
-        'verify': 0.35,
-        'test': 0.60,
-        'fix': 0.45,
-        'update': 0.25,
-        'analyze_conflict': 0.20,
-        'nothing': 0.0,
-        'all_synced': 0.0,
-        'error': 0.0,
-        'fail_and_request_manual_merge': 0.0
-    }
-    return cost_map.get(operation, 0.0)
+    # Simply use the precomputed map
+    return _COST_MAP.get(operation, 0.0)
 
 
 def validate_expected_files(fingerprint: Optional[Fingerprint], paths: Dict[str, Path]) -> Dict[str, bool]:
@@ -584,13 +600,14 @@ def _handle_missing_expected_files(
     Returns:
         SyncDecision object with the appropriate recovery operation
     """
-    
     # Priority: regenerate from the earliest missing component
     if 'code' in missing_files:
-        # Code file missing - start from the beginning
-        if paths['prompt'].exists():
-            prompt_content = paths['prompt'].read_text(encoding='utf-8', errors='ignore')
-            if check_for_dependencies(prompt_content):
+        prompt_path = paths['prompt']
+        # Check for existence only once, cache value
+        if prompt_path.exists():
+            prompt_content = prompt_path.read_text(encoding='utf-8', errors='ignore')
+            has_dependencies = check_for_dependencies(prompt_content)
+            if has_dependencies:
                 return SyncDecision(
                     operation='auto-deps',
                     reason='Code file missing, prompt has dependencies - regenerate from auto-deps',
@@ -599,7 +616,7 @@ def _handle_missing_expected_files(
                     details={
                         'decision_type': 'heuristic',
                         'missing_files': missing_files, 
-                        'prompt_path': str(paths['prompt']),
+                        'prompt_path': str(prompt_path),
                         'has_dependencies': True
                     }
                 )
@@ -612,13 +629,13 @@ def _handle_missing_expected_files(
                     details={
                         'decision_type': 'heuristic',
                         'missing_files': missing_files, 
-                        'prompt_path': str(paths['prompt']),
+                        'prompt_path': str(prompt_path),
                         'has_dependencies': False
                     }
                 )
-    
+
     elif 'example' in missing_files and paths['code'].exists():
-        # Code exists but example missing
+        code_path = paths['code']
         return SyncDecision(
             operation='example',
             reason='Example file missing - regenerate example',
@@ -627,14 +644,13 @@ def _handle_missing_expected_files(
             details={
                 'decision_type': 'heuristic',
                 'missing_files': missing_files, 
-                'code_path': str(paths['code'])
+                'code_path': str(code_path)
             }
         )
-    
+
     elif 'test' in missing_files and paths['code'].exists() and paths['example'].exists():
-        # Code and example exist but test missing
+        code_path = paths['code']
         if skip_tests:
-            # Skip test generation if --skip-tests flag is used
             return SyncDecision(
                 operation='nothing',
                 reason='Test file missing but --skip-tests specified - workflow complete',
@@ -655,10 +671,10 @@ def _handle_missing_expected_files(
                 details={
                     'decision_type': 'heuristic',
                     'missing_files': missing_files, 
-                    'code_path': str(paths['code'])
+                    'code_path': str(code_path)
                 }
             )
-    
+
     # Fallback - regenerate everything
     return SyncDecision(
         operation='generate',
@@ -694,31 +710,18 @@ def _is_workflow_complete(paths: Dict[str, Path], skip_tests: bool = False, skip
 
 def check_for_dependencies(prompt_content: str) -> bool:
     """Check if prompt contains actual dependency indicators that need auto-deps processing."""
-    # Only check for specific XML tags that indicate actual dependencies
-    xml_dependency_indicators = [
-        '<include>',
-        '<web>',
-        '<shell>'
-    ]
-    
-    # Check for explicit dependency management mentions
-    explicit_dependency_indicators = [
-        'auto-deps',
-        'auto_deps',
-        'dependencies needed',
-        'requires dependencies',
-        'include dependencies'
-    ]
-    
-    prompt_lower = prompt_content.lower()
-    
     # Check for XML tags (case-sensitive for proper XML)
-    has_xml_deps = any(indicator in prompt_content for indicator in xml_dependency_indicators)
-    
-    # Check for explicit dependency mentions
-    has_explicit_deps = any(indicator in prompt_lower for indicator in explicit_dependency_indicators)
-    
-    return has_xml_deps or has_explicit_deps
+    for indicator in _XML_DEPENDENCY_INDICATORS:
+        if indicator in prompt_content:
+            return True
+
+    # Check for explicit dependency mentions (lowercased string)
+    prompt_lower = prompt_content.lower()
+    for indicator in _EXPLICIT_DEPENDENCY_INDICATORS:
+        if indicator in prompt_lower:
+            return True
+
+    return False
 
 
 def _check_example_success_history(basename: str, language: str) -> bool:
