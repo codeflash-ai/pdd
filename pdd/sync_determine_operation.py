@@ -684,12 +684,25 @@ def _is_workflow_complete(paths: Dict[str, Path], skip_tests: bool = False, skip
     Returns:
         True if all required files exist for the current workflow configuration
     """
-    required_files = ['code', 'example']
-    
-    if not skip_tests:
-        required_files.append('test')
-        
-    return all(paths[f].exists() for f in required_files)
+    # Fast path: avoid growing a list and unnecessary lookups by branching early,
+    # and check existence directly using short-circuiting.
+    if skip_tests:
+        # Only code and example required
+        code_path = paths['code']
+        if not code_path.exists():
+            return False
+        example_path = paths['example']
+        return example_path.exists()
+    else:
+        # code, example, and test required
+        code_path = paths['code']
+        if not code_path.exists():
+            return False
+        example_path = paths['example']
+        if not example_path.exists():
+            return False
+        test_path = paths['test']
+        return test_path.exists()
 
 
 def check_for_dependencies(prompt_content: str) -> bool:
