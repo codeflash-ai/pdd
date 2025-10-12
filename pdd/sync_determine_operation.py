@@ -695,30 +695,35 @@ def _is_workflow_complete(paths: Dict[str, Path], skip_tests: bool = False, skip
 def check_for_dependencies(prompt_content: str) -> bool:
     """Check if prompt contains actual dependency indicators that need auto-deps processing."""
     # Only check for specific XML tags that indicate actual dependencies
-    xml_dependency_indicators = [
+    xml_dependency_indicators = (
         '<include>',
         '<web>',
         '<shell>'
-    ]
+    )
     
     # Check for explicit dependency management mentions
-    explicit_dependency_indicators = [
+    explicit_dependency_indicators = (
         'auto-deps',
         'auto_deps',
         'dependencies needed',
         'requires dependencies',
         'include dependencies'
-    ]
-    
-    prompt_lower = prompt_content.lower()
+    )
     
     # Check for XML tags (case-sensitive for proper XML)
-    has_xml_deps = any(indicator in prompt_content for indicator in xml_dependency_indicators)
+    for indicator in xml_dependency_indicators:
+        if indicator in prompt_content:
+            return True
+    
+    # Only compute lower() if XML dependencies not found
+    prompt_lower = prompt_content.lower()
     
     # Check for explicit dependency mentions
-    has_explicit_deps = any(indicator in prompt_lower for indicator in explicit_dependency_indicators)
+    for indicator in explicit_dependency_indicators:
+        if indicator in prompt_lower:
+            return True
     
-    return has_xml_deps or has_explicit_deps
+    return False
 
 
 def _check_example_success_history(basename: str, language: str) -> bool:
