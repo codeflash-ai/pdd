@@ -41,12 +41,17 @@ def _get_available_includes_from_csv(csv_output: str) -> list[str]:
     if not csv_output:
         return []
     try:
-        # pylint: disable=invalid-name
+        # Avoid dataframe.apply with lambda for efficiency; use vectorized operations
         dataframe = pd.read_csv(StringIO(csv_output))
-        return dataframe.apply(
-            lambda row: f"File: {row['full_path']}\nSummary: {row['file_summary']}",
-            axis=1
+        if 'full_path' not in dataframe.columns or 'file_summary' not in dataframe.columns:
+            return []
+        file_col = dataframe['full_path'].astype(str)
+        summary_col = dataframe['file_summary'].astype(str)
+        # Use vectorized string concatenation for efficiency
+        includes = (
+            "File: " + file_col + "\nSummary: " + summary_col
         ).tolist()
+        return includes
     except Exception as ex:
         console.print(f"[red]Error parsing CSV: {str(ex)}[/red]")
         return []
