@@ -462,11 +462,7 @@ def read_fingerprint(basename: str, language: str) -> Optional[Fingerprint]:
 def read_run_report(basename: str, language: str) -> Optional[RunReport]:
     """Reads and validates the JSON run report file."""
     meta_dir = get_meta_dir()
-    meta_dir.mkdir(parents=True, exist_ok=True)
     run_report_file = meta_dir / f"{basename}_{language}_run.json"
-    
-    if not run_report_file.exists():
-        return None
     
     try:
         with open(run_report_file, 'r') as f:
@@ -479,7 +475,7 @@ def read_run_report(basename: str, language: str) -> Optional[RunReport]:
             tests_failed=data['tests_failed'],
             coverage=data['coverage']
         )
-    except (json.JSONDecodeError, KeyError, IOError):
+    except (FileNotFoundError, json.JSONDecodeError, KeyError, IOError):
         return None
 
 
