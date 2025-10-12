@@ -36,6 +36,33 @@ from pdd.load_prompt_template import load_prompt_template
 from pdd.llm_invoke import llm_invoke
 from pdd.get_language import get_language
 
+_EXTENSIONS = {
+    'python': 'py',
+    'javascript': 'js', 
+    'typescript': 'ts',
+    'java': 'java',
+    'cpp': 'cpp',
+    'c': 'c',
+    'ruby': 'rb',
+    'go': 'go',
+    'rust': 'rs',
+    'php': 'php',
+    'swift': 'swift',
+    'kotlin': 'kt',
+    'scala': 'scala',
+    'csharp': 'cs',
+    'css': 'css',
+    'html': 'html',
+    'sql': 'sql',
+    'shell': 'sh',
+    'bash': 'sh',
+    'powershell': 'ps1',
+    'r': 'r',
+    'matlab': 'm',
+    'lua': 'lua',
+    'perl': 'pl',
+}
+
 # Constants - Use functions for dynamic path resolution
 def get_pdd_dir():
     """Get the .pdd directory relative to current working directory."""
@@ -180,33 +207,8 @@ class SyncLock:
 
 def get_extension(language: str) -> str:
     """Get file extension for a programming language."""
-    extensions = {
-        'python': 'py',
-        'javascript': 'js', 
-        'typescript': 'ts',
-        'java': 'java',
-        'cpp': 'cpp',
-        'c': 'c',
-        'ruby': 'rb',
-        'go': 'go',
-        'rust': 'rs',
-        'php': 'php',
-        'swift': 'swift',
-        'kotlin': 'kt',
-        'scala': 'scala',
-        'csharp': 'cs',
-        'css': 'css',
-        'html': 'html',
-        'sql': 'sql',
-        'shell': 'sh',
-        'bash': 'sh',
-        'powershell': 'ps1',
-        'r': 'r',
-        'matlab': 'm',
-        'lua': 'lua',
-        'perl': 'pl',
-    }
-    return extensions.get(language.lower(), language.lower())
+    # Move the extensions dict out of the function to module-scope for performance.
+    return _EXTENSIONS.get(language.lower(), language.lower())
 
 
 def get_pdd_file_paths(basename: str, language: str, prompts_dir: str = "prompts", context_override: Optional[str] = None) -> Dict[str, Path]:
